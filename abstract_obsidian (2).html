@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Liquid Chrome Lotus - 3D Render</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            /* Pure black background as requested */
+            background-color: #000000;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        /* Subtle film grain overlay to maintain the photographic editorial look */
+        #noise-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 10;
+            pointer-events: none;
+            opacity: 0.15;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffffff;
+            font-family: sans-serif;
+            font-size: 0.9rem;
+            letter-spacing: 3px;
+            z-index: 5;
+            transition: opacity 1s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading">SCULPTING...</div>
+    <div id="canvas-container"></div>
+    <div id="noise-overlay"></div>
+
+    <!-- Three.js Core -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- GSAP for smooth intro animation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+    <script>
+        // --------------------------------------------------------
+        // 1. Core Scene Setup
+        // --------------------------------------------------------
+        const container = document.getElementById('canvas-container');
+        
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x000000); 
+
+        const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+        // Angle the camera slightly down to look into the flower center
+        camera.position.set(0, 6, 14);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        
+        // Tone mapping for high-contrast, brilliant highlights
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        
+        container.appendChild(renderer.domElement);
+
+        // --------------------------------------------------------
+        // 2. Procedural Studio Environment Map (Red & White Highlights)
+        // --------------------------------------------------------
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        pmremGenerator.compileEquirectangularShader();
+
+        const envScene = new THREE.Scene();
+        const lightMatWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const lightMatRed = new THREE.MeshBasicMaterial({ color: 0xff0000 }); // Intense red
+
+        // Top softbox (Creates the brilliant silver highlights on the upper petals)
+        const topLight = new THREE.Mesh(new THREE.PlaneGeometry(25, 25), lightMatWhite);
+        topLight.position.set(0, 15, 5);
+        topLight.lookAt(0, 0, 0);
+        envScene.add(topLight);
+
+        // Under-glow Red Light (Creates the intense crimson reflections on the undersides)
+        const bottomRed = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), lightMatRed);
+        bottomRed.position.set(0, -10, 0);
+        bottomRed.lookAt(0, 0, 0);
+        envScene.add(bottomRed);
+
+        // Back Rim Red Light (Pushes red into the deep crevices)
+        const backRed = new THREE.Mesh(new THREE.PlaneGeometry(20, 10), lightMatRed);
+        backRed.position.set(0, -2, -15);
+        backRed.lookAt(0, 0, 0);
+        envScene.add(backRed);
+
+        // Sharp front-side rim light for definition
+        const frontRim = new THREE.Mesh(new THREE.PlaneGeometry(30, 2), lightMatWhite);
+        frontRim.position.set(0, 5, 15);
+        frontRim.lookAt(0, 0, 0);
+        envScene.add(frontRim);
+
+        const envMap = pmremGenerator.fromScene(envScene).texture;
+        scene.environment = envMap;
+
+        // --------------------------------------------------------
+        // 3. The Liquid Chrome Material
+        // --------------------------------------------------------
+        const obsidianMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x000000,          // Pitch black base 
+            metalness: 1.0,           // Perfect mirror metal
+            roughness: 0.05,          // Extremely low roughness for liquid look
+            clearcoat: 1.0,           // Glass-like clear coat
+            clearcoatRoughness: 0.02, // Ultra-sharp clearcoat reflections
+            envMapIntensity: 4.5,     // Pulls the red and white from the environment map
+            side: THREE.DoubleSide    // Reflect on both sides of the petals
+        });
+
+        // --------------------------------------------------------
+        // 4. Procedural Lotus/Dahlia Sculpture
+        // --------------------------------------------------------
+        const masterGroup = new THREE.Group();
+        scene.add(masterGroup);
+
+        // --- Helper: Procedural Pointed Petal Generator ---
+        function createPetal() {
+            const geo = new THREE.SphereGeometry(1, 64, 64);
+            const pos = geo.attributes.position;
+            const vec = new THREE.Vector3();
+
+            for (let i = 0; i < pos.count; i++) {
+                vec.fromBufferAttribute(pos, i);
+
+                // Flatten the sphere
+                vec.z *= 0.05;
+
+                // Normalized Y from 0 (base) to 1 (tip)
+                let ny = (vec.y + 1) / 2; 
+
+                // 1. Profile / Silhouette (Pinched base, wide middle, sharp pointed tip)
+                let widthProfile = Math.pow(Math.sin(ny * Math.PI), 0.65); 
+                // Taper the tip sharply
+                if (ny > 0.6) {
+                    widthProfile *= Math.pow(1 - ((ny - 0.6) / 0.4), 0.5);
+                }
+                vec.x *= widthProfile;
+
+                let absX = Math.abs(vec.x);
+
+                // 2. Central Crease (V-shape running down the middle)
+                vec.z += absX * 0.35;
+
+                // 3. Overall Arch (Curve the petal backwards)
+                vec.z -= Math.sin(ny * Math.PI) * 0.25;
+
+                pos.setXYZ(i, vec.x, vec.y, vec.z);
+            }
+
+            geo.computeVertexNormals();
+            // Move pivot to the very bottom center
+            geo.translate(0, 1, 0);
+
+            return new THREE.Mesh(geo, obsidianMaterial);
+        }
+
+        // --- Assemble the Flower Rings ---
+        const flowerGroup = new THREE.Group();
+
+        // Reusable function to create perfect circular rings of petals
+        function addPetalRing(count, scaleX, scaleY, bendAngle, yOffset, staggerAngle = 0) {
+            const ringGroup = new THREE.Group();
+            ringGroup.position.y = yOffset;
+            ringGroup.rotation.y = staggerAngle;
+
+            for(let i=0; i<count; i++) {
+                const pivot = new THREE.Group();
+                pivot.rotation.y = (i / count) * Math.PI * 2;
+
+                const petal = createPetal();
+                petal.scale.set(scaleX, scaleY, 1);
+                
+                // Bend the petal outwards/inwards
+                petal.rotation.x = bendAngle;
+                
+                pivot.add(petal);
+                ringGroup.add(pivot);
+            }
+            return ringGroup;
+        }
+
+        // Ring 1 (Outer Layer: Large, laying mostly flat)
+        flowerGroup.add(addPetalRing(8, 1.7, 3.8, 1.4, 0, 0));
+
+        // Ring 2 (Mid-Outer: Staggered, slightly lifted)
+        flowerGroup.add(addPetalRing(8, 1.4, 3.2, 1.1, 0.3, Math.PI / 8));
+
+        // Ring 3 (Mid-Inner: Smaller, lifting upwards)
+        flowerGroup.add(addPetalRing(10, 1.0, 2.4, 0.75, 0.6, 0));
+
+        // Ring 4 (Inner: Angled up steeply)
+        flowerGroup.add(addPetalRing(12, 0.7, 1.6, 0.4, 0.9, Math.PI / 12));
+
+        // Ring 5 (Core Enclosure: Curving inwards over the center)
+        flowerGroup.add(addPetalRing(14, 0.4, 0.9, 0.1, 1.2, 0));
+
+        // Center Core Details (The tiny clustered stamens in the middle)
+        const coreGroup = new THREE.Group();
+        coreGroup.position.y = 1.3;
+        
+        // Create a dense cluster of tiny folded shapes
+        for(let i=0; i<30; i++) {
+            // Replaced CapsuleGeometry with SphereGeometry for the stamens
+            // as CapsuleGeometry is not available in Three.js r128
+            const stamenGeo = new THREE.SphereGeometry(0.06, 16, 16);
+            stamenGeo.translate(0, 0.075, 0); // pivot at base
+            
+            // Stretch the sphere vertically to make it look like a capsule
+            stamenGeo.scale(1, 2.5, 1);
+            
+            const stamen = new THREE.Mesh(stamenGeo, obsidianMaterial);
+            
+            // Distribute mathematically in a dome shape
+            const angle = i * 2.399; // Golden ratio for natural packing
+            const radius = Math.sqrt(i) * 0.08;
+            
+            stamen.position.x = Math.cos(angle) * radius;
+            stamen.position.z = Math.sin(angle) * radius;
+            
+            // Angle them to point slightly outward from the center
+            stamen.lookAt(stamen.position.x * 2, 0.5, stamen.position.z * 2);
+            stamen.rotation.x -= Math.PI / 2.5;
+
+            coreGroup.add(stamen);
+        }
+        flowerGroup.add(coreGroup);
+
+        masterGroup.add(flowerGroup);
+
+        // Center everything perfectly in the camera
+        masterGroup.position.y = -1.5;
+
+        // Hide loading text
+        document.getElementById('loading').style.opacity = '0';
+
+        // --------------------------------------------------------
+        // 5. Controls & Animation
+        // --------------------------------------------------------
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enableZoom = true; 
+        controls.enablePan = false;
+        
+        controls.minDistance = 5;
+        controls.maxDistance = 25;
+        controls.target.set(0, 1.5, 0);
+
+        // Intro animation
+        gsap.from(masterGroup.scale, {
+            x: 0, y: 0, z: 0,
+            duration: 3.5,
+            ease: "expo.out"
+        });
+        
+        gsap.from(masterGroup.rotation, {
+            y: -Math.PI / 1.5,
+            duration: 4.0,
+            ease: "power2.out"
+        });
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+
+            const time = clock.getElapsedTime();
+
+            // Very subtle organic rotation to showcase the red liquid reflections
+            masterGroup.rotation.y = Math.sin(time * 0.1) * 0.2;
+            masterGroup.rotation.x = Math.sin(time * 0.2) * 0.1;
+
+            renderer.render(scene, camera);
+        }
+
+        // Handle Window Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start
+        animate();
+    </script>
+</body>
+</html>

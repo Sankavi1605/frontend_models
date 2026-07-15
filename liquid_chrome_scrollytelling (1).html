@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Obsidian Lotus - Scrollytelling</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Inter:wght@300;400&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #ff1a1a;
+            --bg: #000000;
+            --text: #ffffff;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            overflow-x: hidden;
+            /* Enable scrolling */
+            overflow-y: auto; 
+        }
+
+        /* Fixed background canvas */
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            pointer-events: none; /* Let scroll events pass through */
+        }
+
+        /* Fixed noise overlay */
+        #noise-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            pointer-events: none;
+            opacity: 0.15;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+
+        /* Scrollytelling Content Layers */
+        #content {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+        }
+
+        .section {
+            width: 100%;
+            min-height: 120vh; /* Reduced slightly for a better reading pace */
+            display: flex;
+            align-items: center;
+            padding: 0 10%;
+            box-sizing: border-box;
+        }
+
+        .text-box {
+            max-width: 600px;
+            opacity: 0; /* Will be animated by GSAP */
+            transform: translateY(50px);
+            text-shadow: 0 4px 20px rgba(0,0,0,0.9);
+        }
+
+        .text-box h1 {
+            font-family: 'Cinzel', serif;
+            font-size: 4rem;
+            margin-top: 0;
+            margin-bottom: 0.5rem;
+            font-weight: 700;
+            letter-spacing: 4px;
+            background: -webkit-linear-gradient(#fff, #aaa);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-transform: uppercase;
+        }
+
+        .text-box .subtitle {
+            font-family: 'Inter', sans-serif;
+            font-size: 1.2rem;
+            letter-spacing: 6px;
+            color: var(--primary);
+            text-transform: uppercase;
+            margin-bottom: 2rem;
+            margin-top: 0;
+        }
+
+        .text-box .sentence {
+            font-family: 'Cinzel', serif;
+            font-size: 2.2rem;
+            line-height: 1.4;
+            color: #fff;
+            margin: 0;
+        }
+
+        .text-box .detail {
+            font-family: 'Inter', sans-serif;
+            font-size: 1rem;
+            color: #aaa;
+            margin-top: 1.5rem;
+            line-height: 1.6;
+        }
+
+        .align-right { justify-content: flex-end; text-align: right; }
+        .align-left { justify-content: flex-start; text-align: left; }
+        .align-center { justify-content: center; text-align: center; }
+
+        #loading {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffffff;
+            font-family: 'Cinzel', serif;
+            font-size: 1rem;
+            letter-spacing: 4px;
+            z-index: 10;
+            transition: opacity 1s ease-out;
+            pointer-events: none;
+        }
+
+        /* Scroll indicator */
+        .scroll-indicator {
+            margin-top: 4rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            opacity: 0.7;
+            animation: bounce 2s infinite;
+        }
+        .scroll-indicator span {
+            font-size: 0.8rem;
+            letter-spacing: 2px;
+            margin-bottom: 8px;
+        }
+        .scroll-indicator .line {
+            width: 1px;
+            height: 40px;
+            background: linear-gradient(to bottom, #fff, transparent);
+        }
+
+        @keyframes bounce {
+            0%, 20%, 50%, 80%, 100% { transform: translate(-50%, 0); }
+            40% { transform: translate(-50%, -15px); }
+            60% { transform: translate(-50%, -7px); }
+        }
+
+        @media (max-width: 768px) {
+            .section { padding: 0 5%; }
+            .text-box { padding: 2rem; }
+            .text-box h1 { font-size: 2rem; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading">SCULPTING...</div>
+    
+    <div id="canvas-container"></div>
+    <div id="noise-overlay"></div>
+
+    <div id="content">
+        <!-- Section 1 -->
+        <div class="section align-center" id="sec-1">
+            <div class="text-box">
+                <h1>Obsidian Lotus</h1>
+                <p class="subtitle">A Digital Synthesis</p>
+                
+                <div class="scroll-indicator">
+                    <span>SCROLL TO EXPLORE</span>
+                    <div class="line"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 2 -->
+        <div class="section align-right" id="sec-2">
+            <div class="text-box">
+                <p class="sentence">A procedural exploration of liquid chrome geometry.</p>
+                <p class="detail">Calculated curves capture artificial reflections. Each petal is dynamically generated using spherical manipulation to form the perfect pinched silhouette.</p>
+            </div>
+        </div>
+
+        <!-- Section 3 -->
+        <div class="section align-left" id="sec-3">
+            <div class="text-box">
+                <p class="sentence">Intense red procedural planes push deeply saturated light into the crevices.</p>
+                <p class="detail">This underglow contrasts sharply against the brilliant silver highlights, mimicking a physical high-end photo studio.</p>
+            </div>
+        </div>
+
+        <!-- Section 4 -->
+        <div class="section align-center" id="sec-4">
+            <div class="text-box">
+                <p class="sentence">A dense cluster of microscopic stamens arranged perfectly using the golden ratio.</p>
+                <p class="detail">Nature's mathematics are used to naturally pack the cold, metallic center of the structure.</p>
+            </div>
+        </div>
+
+        <!-- Section 5 -->
+        <div class="section align-right" id="sec-5">
+            <div class="text-box">
+                <p class="sentence">Where organic algorithms meet unyielding obsidian.</p>
+                <p class="detail">The digital synthesis creates a paradox: a blooming flower born from unbending, reflective metal.</p>
+            </div>
+        </div>
+
+        <!-- Section 6 -->
+        <div class="section align-left" id="sec-6">
+            <div class="text-box">
+                <p class="sentence">Suspended in endless space, relying on the void to define its form.</p>
+                <p class="detail">The razor-sharp edges and volumetric presence only exist because of the negative space surrounding them.</p>
+            </div>
+        </div>
+
+        <!-- Section 7 -->
+        <div class="section align-center" id="sec-7">
+            <div class="text-box">
+                <p class="sentence">A frozen moment in time.</p>
+                <p class="detail">The liquid chrome lotus will never wither, caught forever in its most perfect, eternal state.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Three.js Core -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- GSAP Core & ScrollTrigger -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/ScrollTrigger.min.js"></script>
+
+    <script>
+        window.addEventListener('load', function() {
+            gsap.registerPlugin(ScrollTrigger);
+
+            // --------------------------------------------------------
+            // 1. Core Scene Setup
+            // --------------------------------------------------------
+            const container = document.getElementById('canvas-container');
+            
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x000000); 
+
+            const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 6, 14);
+            camera.lookAt(0, 1.5, 0); // Look near the center
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.2;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            
+            container.appendChild(renderer.domElement);
+
+            // --------------------------------------------------------
+            // 2. Procedural Studio Environment Map 
+            // --------------------------------------------------------
+            const pmremGenerator = new THREE.PMREMGenerator(renderer);
+            pmremGenerator.compileEquirectangularShader();
+
+            const envScene = new THREE.Scene();
+            const lightMatWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const lightMatRed = new THREE.MeshBasicMaterial({ color: 0xff0000 }); 
+
+            const topLight = new THREE.Mesh(new THREE.PlaneGeometry(25, 25), lightMatWhite);
+            topLight.position.set(0, 15, 5);
+            topLight.lookAt(0, 0, 0);
+            envScene.add(topLight);
+
+            const bottomRed = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), lightMatRed);
+            bottomRed.position.set(0, -10, 0);
+            bottomRed.lookAt(0, 0, 0);
+            envScene.add(bottomRed);
+
+            const backRed = new THREE.Mesh(new THREE.PlaneGeometry(20, 10), lightMatRed);
+            backRed.position.set(0, -2, -15);
+            backRed.lookAt(0, 0, 0);
+            envScene.add(backRed);
+
+            const frontRim = new THREE.Mesh(new THREE.PlaneGeometry(30, 2), lightMatWhite);
+            frontRim.position.set(0, 5, 15);
+            frontRim.lookAt(0, 0, 0);
+            envScene.add(frontRim);
+
+            const envMap = pmremGenerator.fromScene(envScene).texture;
+            scene.environment = envMap;
+
+            // --------------------------------------------------------
+            // 3. Materials & Geometry Functions
+            // --------------------------------------------------------
+            const obsidianMaterial = new THREE.MeshPhysicalMaterial({
+                color: 0x000000,          
+                metalness: 1.0,           
+                roughness: 0.05,          
+                clearcoat: 1.0,           
+                clearcoatRoughness: 0.02, 
+                envMapIntensity: 4.5,     
+                side: THREE.DoubleSide    
+            });
+
+            function createPetal() {
+                const geo = new THREE.SphereGeometry(1, 64, 64);
+                const pos = geo.attributes.position;
+                const vec = new THREE.Vector3();
+
+                for (let i = 0; i < pos.count; i++) {
+                    vec.fromBufferAttribute(pos, i);
+                    vec.z *= 0.05;
+                    let ny = (vec.y + 1) / 2; 
+
+                    let widthProfile = Math.pow(Math.sin(ny * Math.PI), 0.65); 
+                    if (ny > 0.6) {
+                        widthProfile *= Math.pow(1 - ((ny - 0.6) / 0.4), 0.5);
+                    }
+                    vec.x *= widthProfile;
+
+                    let absX = Math.abs(vec.x);
+                    vec.z += absX * 0.35;
+                    vec.z -= Math.sin(ny * Math.PI) * 0.25;
+
+                    pos.setXYZ(i, vec.x, vec.y, vec.z);
+                }
+
+                geo.computeVertexNormals();
+                geo.translate(0, 1, 0);
+                return new THREE.Mesh(geo, obsidianMaterial);
+            }
+
+            function addPetalRing(count, scaleX, scaleY, bendAngle, yOffset, staggerAngle = 0) {
+                const ringGroup = new THREE.Group();
+                ringGroup.position.y = yOffset;
+                ringGroup.rotation.y = staggerAngle;
+
+                for(let i=0; i<count; i++) {
+                    const pivot = new THREE.Group();
+                    pivot.rotation.y = (i / count) * Math.PI * 2;
+
+                    const petal = createPetal();
+                    petal.scale.set(scaleX, scaleY, 1);
+                    petal.rotation.x = bendAngle;
+                    
+                    pivot.add(petal);
+                    ringGroup.add(pivot);
+                }
+                return ringGroup;
+            }
+
+            // --------------------------------------------------------
+            // 4. Assemble Hierarchy
+            // --------------------------------------------------------
+            
+            // This group handles the ScrollTrigger animations
+            const scrollGroup = new THREE.Group();
+            scene.add(scrollGroup);
+
+            // This group handles the continuous organic floating animation
+            const masterGroup = new THREE.Group();
+            scrollGroup.add(masterGroup);
+
+            const flowerGroup = new THREE.Group();
+            flowerGroup.add(addPetalRing(8, 1.7, 3.8, 1.4, 0, 0));
+            flowerGroup.add(addPetalRing(8, 1.4, 3.2, 1.1, 0.3, Math.PI / 8));
+            flowerGroup.add(addPetalRing(10, 1.0, 2.4, 0.75, 0.6, 0));
+            flowerGroup.add(addPetalRing(12, 0.7, 1.6, 0.4, 0.9, Math.PI / 12));
+            flowerGroup.add(addPetalRing(14, 0.4, 0.9, 0.1, 1.2, 0));
+
+            const coreGroup = new THREE.Group();
+            coreGroup.position.y = 1.3;
+            
+            for(let i=0; i<30; i++) {
+                const stamenGeo = new THREE.SphereGeometry(0.06, 16, 16);
+                stamenGeo.translate(0, 0.075, 0); 
+                stamenGeo.scale(1, 2.5, 1);
+                
+                const stamen = new THREE.Mesh(stamenGeo, obsidianMaterial);
+                const angle = i * 2.399; 
+                const radius = Math.sqrt(i) * 0.08;
+                
+                stamen.position.x = Math.cos(angle) * radius;
+                stamen.position.z = Math.sin(angle) * radius;
+                stamen.lookAt(stamen.position.x * 2, 0.5, stamen.position.z * 2);
+                stamen.rotation.x -= Math.PI / 2.5;
+
+                coreGroup.add(stamen);
+            }
+            flowerGroup.add(coreGroup);
+
+            masterGroup.add(flowerGroup);
+            masterGroup.position.y = -1.5;
+
+            // Hide loading text
+            document.getElementById('loading').style.opacity = '0';
+
+            // --------------------------------------------------------
+            // 5. Initial Intro Animation
+            // --------------------------------------------------------
+            gsap.from(scrollGroup.scale, {
+                x: 0.001, y: 0.001, z: 0.001, // Prevent zero-scale render issues
+                duration: 3.5,
+                ease: "expo.out"
+            });
+            
+            gsap.from(scrollGroup.rotation, {
+                y: -Math.PI,
+                duration: 4.0,
+                ease: "power2.out"
+            });
+
+            // --------------------------------------------------------
+            // 6. SCROLLYTELLING ANIMATIONS
+            // --------------------------------------------------------
+
+            // Setup the master timeline linked to scroll
+            const tl = gsap.timeline({
+                scrollTrigger: {
+                    trigger: "#content",
+                    start: "top top",
+                    end: "bottom bottom",
+                    scrub: 1.5 // Adds a buttery smooth lag to the scrubbing
+                }
+            });
+
+            // Responsive positioning based on screen width
+            const isMobile = window.innerWidth < 768;
+            const shiftAmount = isMobile ? 0 : 3.5;
+
+            // Section 1 to 2: Move right, tilt down to see profile
+            tl.to(scrollGroup.position, { x: -shiftAmount, y: -0.5, z: 2 }, 0)
+              .to(scrollGroup.rotation, { x: 0.3, y: -Math.PI / 4, z: 0.1 }, 0);
+
+            // Section 2 to 3: Move left, tilt up to see underglow
+            tl.to(scrollGroup.position, { x: shiftAmount, y: 0.5, z: 0 }, 1)
+              .to(scrollGroup.rotation, { x: -0.4, y: Math.PI / 3, z: -0.2 }, 1);
+
+            // Section 3 to 4: Move center, zoom massively into the core
+            tl.to(scrollGroup.position, { x: 0, y: 0, z: 9 }, 2)
+              .to(scrollGroup.rotation, { x: 0.5, y: Math.PI * 2, z: 0 }, 2);
+
+            // Section 4 to 5: Move left, top-down view
+            tl.to(scrollGroup.position, { x: -shiftAmount, y: -0.5, z: 0 }, 3)
+              .to(scrollGroup.rotation, { x: Math.PI / 2.5, y: Math.PI * 2.5, z: Math.PI / 4 }, 3);
+
+            // Section 5 to 6: Move right, extreme side profile close-up
+            tl.to(scrollGroup.position, { x: shiftAmount * 1.5, y: 0, z: 7 }, 4)
+              .to(scrollGroup.rotation, { x: 0, y: Math.PI * 3, z: -0.5 }, 4);
+
+            // Section 6 to 7: Majestic pull back to center
+            tl.to(scrollGroup.position, { x: 0, y: 0, z: 0 }, 5)
+              .to(scrollGroup.rotation, { x: 0.2, y: Math.PI * 4, z: 0 }, 5);
+
+            // Animate HTML text boxes fading in and out as you reach them
+            gsap.utils.toArray('.text-box').forEach((box, i) => {
+                gsap.fromTo(box, 
+                    { opacity: 0, y: 50 },
+                    {
+                        opacity: 1, 
+                        y: 0,
+                        duration: 1,
+                        scrollTrigger: {
+                            trigger: box.parentElement,
+                            start: "top 60%", // Fade in when section hits 60% of viewport
+                            end: "bottom 40%", // Fade out gracefully as it leaves
+                            toggleActions: "play reverse play reverse",
+                        }
+                    }
+                );
+            });
+
+            // --------------------------------------------------------
+            // 7. Render Loop
+            // --------------------------------------------------------
+            const clock = new THREE.Clock();
+
+            function animate() {
+                requestAnimationFrame(animate);
+
+                const time = clock.getElapsedTime();
+
+                // The master group continuously floats independently of the scroll
+                masterGroup.rotation.y = Math.sin(time * 0.1) * 0.2;
+                masterGroup.rotation.x = Math.sin(time * 0.2) * 0.1;
+                masterGroup.position.y = -1.5 + Math.sin(time * 0.5) * 0.1;
+
+                renderer.render(scene, camera);
+            }
+
+            // Handle Window Resize
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            animate();
+        });
+    </script>
+</body>
+</html>

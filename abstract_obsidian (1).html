@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Obsidian Abstract - 3D Render</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #030303;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        /* Adds a subtle film grain to match the photographic look */
+        #noise-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 10;
+            pointer-events: none;
+            opacity: 0.08;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #333;
+            font-family: sans-serif;
+            font-size: 0.9rem;
+            letter-spacing: 2px;
+            z-index: 5;
+            transition: opacity 1s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading">SCULPTING...</div>
+    <div id="canvas-container"></div>
+    <div id="noise-overlay"></div>
+
+    <!-- Three.js Core -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- GSAP for smooth intro animation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+    <script>
+        // --------------------------------------------------------
+        // 1. Core Scene Setup
+        // --------------------------------------------------------
+        const container = document.getElementById('canvas-container');
+        
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020202);
+
+        const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 0, 10);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        
+        // Critical for hyper-realistic specular reflections
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        
+        container.appendChild(renderer.domElement);
+
+        // --------------------------------------------------------
+        // 2. Procedural Studio Environment Map
+        // --------------------------------------------------------
+        // To get those sharp, banded liquid reflections, we build a 
+        // virtual studio with highly contrasted bright light panels.
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        pmremGenerator.compileEquirectangularShader();
+
+        const envScene = new THREE.Scene();
+        const lightMatWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const lightMatCool = new THREE.MeshBasicMaterial({ color: 0xe6f0ff });
+
+        // Large wrap-around rim light
+        const mainLight = new THREE.Mesh(new THREE.PlaneGeometry(20, 10), lightMatWhite);
+        mainLight.position.set(-10, 10, -10);
+        mainLight.lookAt(0, 0, 0);
+        envScene.add(mainLight);
+
+        // Sharp, thin reflection strips to highlight the ridges
+        const strip1 = new THREE.Mesh(new THREE.PlaneGeometry(2, 20), lightMatWhite);
+        strip1.position.set(15, 5, -5);
+        strip1.lookAt(0, 0, 0);
+        envScene.add(strip1);
+
+        const strip2 = new THREE.Mesh(new THREE.PlaneGeometry(4, 20), lightMatCool);
+        strip2.position.set(5, -10, 10);
+        strip2.lookAt(0, 0, 0);
+        envScene.add(strip2);
+
+        const envMap = pmremGenerator.fromScene(envScene).texture;
+        scene.environment = envMap;
+
+        // --------------------------------------------------------
+        // 3. The Obsidian / Liquid Metal Material
+        // --------------------------------------------------------
+        const obsidianMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x000000,          // Pitch black base
+            metalness: 1.0,           // Perfect mirror metal
+            roughness: 0.05,          // Extremely low roughness for liquid look
+            clearcoat: 1.0,           // Glass-like clear coat
+            clearcoatRoughness: 0.02, // Ultra-sharp clearcoat reflections
+            envMapIntensity: 5.0      // Greatly amplify the environment map reflections
+        });
+
+        // --------------------------------------------------------
+        // 4. Procedural Abstract Sculpture (Twisted Flowing Ridges)
+        // --------------------------------------------------------
+        // Base shape: A twisted, single-loop knot
+        const geometry = new THREE.TorusKnotGeometry(1.2, 0.5, 400, 128, 1, 3);
+        const positions = geometry.attributes.position;
+        const normals = geometry.attributes.normal;
+        const uvs = geometry.attributes.uv;
+        
+        const vec = new THREE.Vector3();
+        const norm = new THREE.Vector3();
+
+        // Procedurally displace vertices to create the flowing, liquid strands
+        for (let i = 0; i < positions.count; i++) {
+            vec.fromBufferAttribute(positions, i);
+            norm.fromBufferAttribute(normals, i);
+            
+            // U runs along the tube, V runs around the tube
+            let u = uvs.getX(i);
+            let v = uvs.getY(i);
+
+            // 1. Asymmetry: Warp the overall shape slightly so it's not mathematically perfect
+            let bend = Math.sin(vec.x * 1.5) * 0.2;
+            vec.z += bend;
+            vec.y += Math.cos(vec.z * 2.0) * 0.1;
+
+            // 2. Flowing Strands/Ridges
+            // Create a sine wave that wraps around the V axis, but twist it along the U axis
+            let twistFactor = 6.0; 
+            let ridgeCount = 6.0;
+            let rawRidge = Math.sin((v * ridgeCount + u * twistFactor) * Math.PI * 2);
+            
+            // Remap the sine wave to make thick, bulbous ridges and deep crevices
+            let ridgeShape = Math.pow((rawRidge + 1) * 0.5, 1.8); 
+            
+            // Push the vertex outward along its normal based on the ridge shape
+            let displacementScale = 0.18;
+            vec.addScaledVector(norm, ridgeShape * displacementScale);
+
+            positions.setXYZ(i, vec.x, vec.y, vec.z);
+        }
+
+        // Recompute normals so the light bends accurately across our new ridges
+        geometry.computeVertexNormals();
+
+        const sculpture = new THREE.Mesh(geometry, obsidianMaterial);
+        // Tilt the sculpture to match the dynamic angle in your reference image
+        sculpture.rotation.set(0.5, -0.3, 0.2);
+        scene.add(sculpture);
+
+        // Hide loading text
+        document.getElementById('loading').style.opacity = '0';
+
+        // --------------------------------------------------------
+        // 5. Controls & Animation
+        // --------------------------------------------------------
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enableZoom = true; 
+        controls.enablePan = false;
+        
+        // Allow full inspection of the abstract shape
+        controls.minDistance = 3;
+        controls.maxDistance = 15;
+
+        camera.position.set(0, 0, 6.5);
+        controls.target.set(0, 0, 0);
+
+        // Intro animation
+        gsap.from(sculpture.scale, {
+            x: 0, y: 0, z: 0,
+            duration: 2.5,
+            ease: "power3.out"
+        });
+        
+        gsap.from(sculpture.rotation, {
+            y: Math.PI,
+            duration: 3,
+            ease: "power2.out"
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+
+            // Slowly rotate the entire abstract sculpture to showcase the reflections
+            sculpture.rotation.x += 0.001;
+            sculpture.rotation.y += 0.002;
+            sculpture.rotation.z -= 0.0005;
+
+            renderer.render(scene, camera);
+        }
+
+        // Handle Window Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start
+        animate();
+    </script>
+</body>
+</html>

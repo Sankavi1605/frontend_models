@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Obsidian Abstract - 3D Render</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #030303;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        /* Adds a subtle film grain to match the photographic look */
+        #noise-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 10;
+            pointer-events: none;
+            opacity: 0.08;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #333;
+            font-family: sans-serif;
+            font-size: 0.9rem;
+            letter-spacing: 2px;
+            z-index: 5;
+            transition: opacity 1s ease-out;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="loading">FORMING...</div>
+    <div id="canvas-container"></div>
+    <div id="noise-overlay"></div>
+
+    <!-- Three.js Core -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- OrbitControls -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <!-- GSAP for smooth intro animation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+    <script>
+        // --------------------------------------------------------
+        // 1. Core Scene Setup
+        // --------------------------------------------------------
+        const container = document.getElementById('canvas-container');
+        
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050505);
+
+        const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 0, 10);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.0;
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        
+        container.appendChild(renderer.domElement);
+
+        // --------------------------------------------------------
+        // 2. Procedural Studio Environment Map
+        // --------------------------------------------------------
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        pmremGenerator.compileEquirectangularShader();
+
+        const envScene = new THREE.Scene();
+        const lightMatWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const lightMatCool = new THREE.MeshBasicMaterial({ color: 0xcce0ff });
+
+        const leftLight = new THREE.Mesh(new THREE.PlaneGeometry(6, 20), lightMatWhite);
+        leftLight.position.set(-12, 2, -5);
+        leftLight.lookAt(0, 0, 0);
+        envScene.add(leftLight);
+
+        const rightLight = new THREE.Mesh(new THREE.PlaneGeometry(8, 20), lightMatCool);
+        rightLight.position.set(15, 0, -8);
+        rightLight.lookAt(0, 0, 0);
+        envScene.add(rightLight);
+
+        const topLight = new THREE.Mesh(new THREE.PlaneGeometry(10, 4), lightMatWhite);
+        topLight.position.set(0, 12, 2);
+        topLight.lookAt(0, 0, 0);
+        envScene.add(topLight);
+
+        const envMap = pmremGenerator.fromScene(envScene).texture;
+        scene.environment = envMap;
+
+        // --------------------------------------------------------
+        // 3. The Obsidian Material (Untouched)
+        // --------------------------------------------------------
+        const obsidianMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x000000,
+            metalness: 1.0,           // Perfect mirror metal
+            roughness: 0.08,          // Just enough roughness to blur the edges of the lights
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.02, // Ultra-glossy top coat
+            envMapIntensity: 4.0      // Boost the reflections heavily
+        });
+
+        // --------------------------------------------------------
+        // 4. Abstract "Non-Shaped" Geometry
+        // --------------------------------------------------------
+        // We use a base sphere and will deform it continuously in the render loop.
+        const baseGeometry = new THREE.SphereGeometry(1.6, 128, 128);
+        const geometry = baseGeometry.clone();
+        
+        const blob = new THREE.Mesh(geometry, obsidianMaterial);
+        scene.add(blob);
+
+        // Hide loading text
+        document.getElementById('loading').style.opacity = '0';
+
+        // --------------------------------------------------------
+        // 5. Controls & Animation
+        // --------------------------------------------------------
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enableZoom = true; 
+        controls.enablePan = false;
+        
+        // Remove tight rotation locks so you can view the abstract shape from all angles
+        controls.minDistance = 4;
+        controls.maxDistance = 15;
+
+        // Set camera
+        camera.position.set(0, 0, 7);
+        controls.target.set(0, 0, 0);
+
+        // Intro animation
+        gsap.from(blob.scale, {
+            x: 0, y: 0, z: 0,
+            duration: 2.5,
+            ease: "power3.out"
+        });
+
+        const clock = new THREE.Clock();
+        const basePositions = baseGeometry.attributes.position;
+        const currentPositions = geometry.attributes.position;
+        const vertex = new THREE.Vector3();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+
+            const time = clock.getElapsedTime();
+
+            // Real-time morphing logic (Abstract Flow)
+            for (let i = 0; i < basePositions.count; i++) {
+                // Get the original perfect sphere vertex
+                vertex.fromBufferAttribute(basePositions, i);
+                
+                // Create a smooth, undulating 3D noise field using sine waves
+                let noise = Math.sin(vertex.x * 1.5 + time * 0.8) * Math.cos(vertex.y * 1.5 - time * 1.1) * Math.sin(vertex.z * 1.5 + time * 0.9);
+                
+                // Displace the vertex along its normal
+                let displacement = 1 + (noise * 0.35);
+                vertex.multiplyScalar(displacement);
+                
+                // Apply the new position
+                currentPositions.setXYZ(i, vertex.x, vertex.y, vertex.z);
+            }
+            
+            // Crucial: Tell Three.js the vertices have moved
+            currentPositions.needsUpdate = true;
+            // Crucial: Recompute normals so the lights reflect properly off the new curves
+            geometry.computeVertexNormals();
+
+            // Slowly rotate the whole blob
+            blob.rotation.y += 0.003;
+            blob.rotation.z += 0.001;
+            blob.rotation.x += 0.002;
+
+            renderer.render(scene, camera);
+        }
+
+        // Handle Window Resize
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Start
+        animate();
+    </script>
+</body>
+</html>

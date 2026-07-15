@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Liquid Chrome Rose - Masterpiece</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #030303;
+            overflow: hidden;
+            user-select: none;
+            font-family: 'Inter', system-ui, sans-serif;
+        }
+
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+
+        /* Subtle film grain for a photographic editorial look */
+        #noise-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 10;
+            pointer-events: none;
+            opacity: 0.15;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+            mix-blend-mode: overlay;
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffffff;
+            font-size: 0.9rem;
+            letter-spacing: 4px;
+            z-index: 5;
+            transition: opacity 1.5s ease-out, transform 1.5s ease-out;
+        }
+    </style>
+    
+    <!-- GSAP for Animations -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+    <!-- Import Map for Modern Three.js (r160) -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+</head>
+<body>
+
+    <div id="loading">SCULPTING METALS...</div>
+    <div id="canvas-container"></div>
+    <div id="noise-overlay"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+        // --------------------------------------------------------
+        // 1. Core Scene Setup & Upgraded Post-Processing
+        // --------------------------------------------------------
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x020202); 
+        scene.fog = new THREE.FogExp2(0x020202, 0.015);
+
+        const camera = new THREE.PerspectiveCamera(35, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 2, 18);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        container.appendChild(renderer.domElement);
+
+        // Bloom Post-Processing Pipeline
+        const composer = new EffectComposer(renderer);
+        const renderPass = new RenderPass(scene, camera);
+        composer.addPass(renderPass);
+        
+        const bloomPass = new UnrealBloomPass(
+            new THREE.Vector2(window.innerWidth, window.innerHeight),
+            1.6,   // intensity
+            0.5,   // radius
+            0.6    // threshold
+        );
+        composer.addPass(bloomPass);
+
+        // --------------------------------------------------------
+        // 2. High-Contrast Studio Environment Map
+        // --------------------------------------------------------
+        const pmremGenerator = new THREE.PMREMGenerator(renderer);
+        pmremGenerator.compileEquirectangularShader();
+
+        const envScene = new THREE.Scene();
+        const lightMatWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const lightMatBlue = new THREE.MeshBasicMaterial({ color: 0x4477ff });
+        const lightMatPink = new THREE.MeshBasicMaterial({ color: 0xff4488 });
+
+        // Overhead softbox
+        const topLight = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), lightMatWhite);
+        topLight.position.set(-10, 30, -10);
+        topLight.lookAt(0, 0, 0);
+        envScene.add(topLight);
+
+        // Sharp rim lights with color to trigger iridescent reflections
+        const leftRim = new THREE.Mesh(new THREE.PlaneGeometry(10, 40), lightMatPink);
+        leftRim.position.set(-25, 5, -5);
+        leftRim.lookAt(0, 0, 0);
+        envScene.add(leftRim);
+
+        const rightRim = new THREE.Mesh(new THREE.PlaneGeometry(10, 40), lightMatBlue);
+        rightRim.position.set(25, 5, -5);
+        rightRim.lookAt(0, 0, 0);
+        envScene.add(rightRim);
+
+        scene.environment = pmremGenerator.fromScene(envScene).texture;
+
+        // Interactive Cursor Light (adds dynamic sweeping highlights)
+        const cursorLight = new THREE.PointLight(0xffffff, 8, 30);
+        scene.add(cursorLight);
+
+        // --------------------------------------------------------
+        // 3. The Iridescent Liquid Chrome Material
+        // --------------------------------------------------------
+        const obsidianMaterial = new THREE.MeshPhysicalMaterial({
+            color: 0x111111,
+            metalness: 1.0,
+            roughness: 0.12,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.05,
+            iridescence: 1.0,           
+            iridescenceIOR: 1.4,
+            iridescenceThicknessRange: [100, 400],
+            envMapIntensity: 4.0,
+            side: THREE.DoubleSide
+        });
+
+        // --------------------------------------------------------
+        // 4. Procedural Rose Sculpture & Thorns (ORGANIC UPDATE)
+        // --------------------------------------------------------
+        const masterGroup = new THREE.Group();
+        scene.add(masterGroup);
+
+        // Dense inner core to hide gaps
+        function createBud() {
+            const geo = new THREE.CylinderGeometry(0.001, 0.15, 0.8, 32, 32);
+            geo.translate(0, 0.4, 0); 
+            const pos = geo.attributes.position;
+            const vec = new THREE.Vector3();
+            
+            for(let i=0; i<pos.count; i++) {
+                vec.fromBufferAttribute(pos, i);
+                let v = vec.y / 0.8; 
+                
+                let twistAngle = v * Math.PI * 4.0; 
+                let x = vec.x * Math.cos(twistAngle) - vec.z * Math.sin(twistAngle);
+                let z = vec.x * Math.sin(twistAngle) + vec.z * Math.cos(twistAngle);
+                
+                let bulge = Math.sin(v * Math.PI) * 1.5;
+                if(v > 0.7) bulge *= Math.max(0, 1.0 - (v - 0.7)/0.3); 
+                x *= bulge;
+                z *= bulge;
+
+                pos.setXYZ(i, x, vec.y, z);
+            }
+            geo.computeVertexNormals();
+            return new THREE.Mesh(geo, obsidianMaterial);
+        }
+
+        // Beautiful organic teardrop petals with rolling curls
+        function createRosePetal(phase) {
+            const geo = new THREE.PlaneGeometry(1, 1, 40, 40);
+            const pos = geo.attributes.position;
+            const vec = new THREE.Vector3();
+
+            let wScale = 0.25 + phase * 2.2; 
+            let hScale = 0.8 + phase * 1.5;
+            // Tighter wrap for inner petals (over 180 degrees), loose for outer
+            let wrapAngle = (1.0 - phase) * Math.PI * 1.5 + Math.PI * 0.15; 
+            
+            for(let i=0; i<pos.count; i++) {
+                vec.fromBufferAttribute(pos, i);
+                let u = vec.x * 2; // -1 to 1
+                let v = vec.y + 0.5; // 0 to 1
+
+                // Organic teardrop silhouette
+                let w = Math.sin(v * Math.PI / 1.8); 
+                
+                // Classic rose petal heart-dip at the top
+                if (v > 0.7) {
+                    let dip = Math.pow(1.0 - Math.abs(u), 2.0); 
+                    w -= dip * 0.25 * ((v - 0.7) / 0.3);
+                }
+
+                // Pinch sharply at the attachment point
+                if (v < 0.2) {
+                    w *= (v / 0.2); 
+                }
+
+                let theta = u * w * wrapAngle; 
+                let r = wScale / wrapAngle; 
+                
+                let x = Math.sin(theta) * r;
+                let y = v * hScale;
+                let z = Math.cos(theta) * r - r; // Deep cupping towards origin
+
+                // Roll top edges & corners outwards organically
+                if (v > 0.3) {
+                    let rollT = (v - 0.3) / 0.7;
+                    let rollAmount = Math.pow(rollT, 2.0) * (0.4 + phase * 1.2);
+                    
+                    z += rollAmount; 
+                    y -= rollAmount * 0.5; // Droop slightly as it rolls
+                    
+                    let cornerCurl = Math.pow(Math.abs(u), 1.5) * rollAmount;
+                    z += cornerCurl * 1.2;
+                    y -= cornerCurl * 0.6;
+                }
+
+                // Micro-texture (gentle organic ripples/veins)
+                z += Math.sin(u * 12 + v * 8) * 0.02 * phase;
+                y += Math.sin(u * 6) * 0.04 * phase;
+
+                pos.setXYZ(i, x, y, z);
+            }
+            geo.computeVertexNormals();
+            return new THREE.Mesh(geo, obsidianMaterial);
+        }
+
+        const flowerGroup = new THREE.Group();
+        flowerGroup.add(createBud());
+
+        const numPetals = 75; // Lush dense packing
+        const goldenAngle = 137.5 * (Math.PI / 180);
+
+        for (let i = 0; i < numPetals; i++) {
+            let t = i / (numPetals - 1); 
+            // Bias density heavily towards the center
+            let phase = Math.pow(t, 0.85); 
+            
+            const petal = createRosePetal(phase);
+            
+            let radius = Math.pow(phase, 1.2) * 1.6;
+            let angle = i * goldenAngle;
+            
+            petal.position.x = Math.cos(angle) * radius;
+            petal.position.z = -Math.sin(angle) * radius;
+            petal.rotation.y = angle + Math.PI / 2;
+            petal.rotation.x = phase * 1.3; // Pitch outwards gradually
+            petal.rotation.z = (Math.random() - 0.5) * 0.15; // Random organic tilt
+            
+            petal.position.y = -phase * 0.7 + 0.2; // Classic domed flower profile
+
+            flowerGroup.add(petal);
+        }
+
+        // Sepals (the small anatomical leaves right under the bloom)
+        function createSepal() {
+            const geo = new THREE.PlaneGeometry(0.4, 1.5, 16, 16);
+            const pos = geo.attributes.position;
+            const vec = new THREE.Vector3();
+            for (let i=0; i<pos.count; i++) {
+                vec.fromBufferAttribute(pos, i);
+                let u = vec.x * 2.0; 
+                let v = vec.y + 0.5; 
+                
+                let w = Math.sin(v * Math.PI) * (1.0 - v * 0.5);
+                let x = u * w * 0.2;
+                let y = v * -1.2; 
+                let z = Math.pow(v, 2.0) * 0.5; // arch outward
+                
+                // Deep center crease
+                z -= (1.0 - Math.abs(u)) * 0.1;
+                
+                pos.setXYZ(i, x, y, z);
+            }
+            geo.computeVertexNormals();
+            return new THREE.Mesh(geo, obsidianMaterial);
+        }
+
+        for(let i=0; i<5; i++) {
+            let sepal = createSepal();
+            let angle = (i / 5) * Math.PI * 2;
+            sepal.position.y = -0.3;
+            sepal.rotation.y = angle;
+            sepal.rotation.x = 0.5; // Flare out
+            flowerGroup.add(sepal);
+        }
+
+        masterGroup.add(flowerGroup);
+
+        function createLeaf() {
+            const geo = new THREE.PlaneGeometry(2, 2, 64, 64); 
+            const pos = geo.attributes.position;
+            const vec = new THREE.Vector3();
+
+            for (let i = 0; i < pos.count; i++) {
+                vec.fromBufferAttribute(pos, i);
+                let u = vec.x; 
+                let v = vec.y + 0.5; 
+
+                let width = Math.sin(v * Math.PI) * (1.1 - v * 0.3);
+                if (v > 0.8) width *= Math.pow(Math.max(0, 1.0 - (v - 0.8)/0.2), 0.5); 
+                
+                let x = u * width;
+                let y = v * 3.5;
+                let z = -Math.abs(x) * 0.7 - Math.sin(v * Math.PI) * 0.6;
+
+                let absX = Math.abs(x);
+                let veinVal = Math.sin((absX * 2.5 - v * 1.5) * 20.0);
+                let veinDepth = Math.pow(Math.max(0, veinVal), 2.0) * 0.08;
+                let edgeFade = width > 0.001 ? Math.max(0, 1.0 - absX/width) : 0;
+                
+                z += veinDepth * edgeFade;
+                if (absX < 0.08) z -= (0.08 - absX) * 2.5;
+
+                pos.setXYZ(i, x, y, z);
+            }
+            geo.computeVertexNormals();
+            return new THREE.Mesh(geo, obsidianMaterial);
+        }
+
+        const curve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0, -0.2, 0),
+            new THREE.Vector3(0.1, -3.0, -0.3),
+            new THREE.Vector3(-0.2, -7.0, 0.2),
+            new THREE.Vector3(0.4, -13.0, -0.5)
+        ]);
+        const stemGeo = new THREE.TubeGeometry(curve, 100, 0.12, 16, false);
+        const stem = new THREE.Mesh(stemGeo, obsidianMaterial);
+        masterGroup.add(stem);
+
+        // Add Thorns
+        const thornGeo = new THREE.ConeGeometry(0.06, 0.4, 8);
+        thornGeo.translate(0, 0.2, 0);
+        thornGeo.rotateX(Math.PI / 2);
+
+        for (let i = 0.05; i < 0.95; i += 0.06) {
+            const pt = curve.getPoint(i);
+            const tangent = curve.getTangent(i);
+            const thorn = new THREE.Mesh(thornGeo, obsidianMaterial);
+            
+            thorn.position.copy(pt);
+            
+            const up = new THREE.Vector3(0, 1, 0);
+            const axis = new THREE.Vector3().crossVectors(up, tangent).normalize();
+            const angle = Math.acos(up.dot(tangent));
+            thorn.quaternion.setFromAxisAngle(axis, angle);
+            
+            thorn.rotateOnAxis(new THREE.Vector3(0,0,1), Math.random() * Math.PI * 2);
+            thorn.rotateOnAxis(new THREE.Vector3(1,0,0), Math.PI / 3); 
+
+            masterGroup.add(thorn);
+        }
+
+        const leaf1 = createLeaf();
+        leaf1.position.set(0.1, -4.5, -0.1);
+        leaf1.rotation.set(-1.0, 0.6, -0.8);
+        masterGroup.add(leaf1);
+
+        const leaf2 = createLeaf();
+        leaf2.scale.set(0.7, 0.7, 0.7);
+        leaf2.position.set(-0.1, -8.0, 0.2);
+        leaf2.rotation.set(-0.6, -2.5, 0.5);
+        masterGroup.add(leaf2);
+
+        masterGroup.position.y = 1.5;
+
+        // --------------------------------------------------------
+        // 5. Floating Glowing Dust Particles
+        // --------------------------------------------------------
+        const dustCount = 150;
+        const dustGeo = new THREE.BufferGeometry();
+        const dustPos = new Float32Array(dustCount * 3);
+        const dustSpeeds = new Float32Array(dustCount);
+        const dustOffsets = new Float32Array(dustCount);
+
+        for(let i=0; i<dustCount; i++) {
+            dustPos[i*3] = (Math.random() - 0.5) * 20;
+            dustPos[i*3+1] = (Math.random() - 0.5) * 20;
+            dustPos[i*3+2] = (Math.random() - 0.5) * 15 - 5;
+            dustSpeeds[i] = Math.random() * 0.015 + 0.005;
+            dustOffsets[i] = Math.random() * Math.PI * 2;
+        }
+
+        dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+        dustGeo.setAttribute('speed', new THREE.BufferAttribute(dustSpeeds, 1));
+        dustGeo.setAttribute('offset', new THREE.BufferAttribute(dustOffsets, 1));
+
+        // Create a circular gradient texture for particles programmatically
+        const canvas = document.createElement('canvas');
+        canvas.width = 32; canvas.height = 32;
+        const ctx = canvas.getContext('2d');
+        const grad = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.2, 'rgba(255,180,150,0.8)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0,0,32,32);
+        const particleTex = new THREE.CanvasTexture(canvas);
+
+        const dustMat = new THREE.PointsMaterial({
+            size: 0.3,
+            map: particleTex,
+            transparent: true,
+            opacity: 0.6,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const dust = new THREE.Points(dustGeo, dustMat);
+        scene.add(dust);
+
+        // Intro animation cleanup
+        const loadingEl = document.getElementById('loading');
+        loadingEl.style.opacity = '0';
+        loadingEl.style.transform = 'translate(-50%, -60%)';
+
+        // --------------------------------------------------------
+        // 6. Controls, Animation Loop & Interactivity
+        // --------------------------------------------------------
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.04;
+        controls.enablePan = false;
+        controls.minDistance = 5;
+        controls.maxDistance = 30;
+        
+        gsap.from(masterGroup.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 4.5, ease: "power3.out" });
+        gsap.from(masterGroup.rotation, { y: -Math.PI * 2, x: Math.PI / 4, duration: 6.0, ease: "power2.out" });
+
+        // Mouse tracking for dynamic light
+        let mouseX = 0, mouseY = 0;
+        document.addEventListener('mousemove', (e) => {
+            mouseX = (e.clientX / window.innerWidth) * 2 - 1;
+            mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
+        });
+
+        const clock = new THREE.Clock();
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            const time = clock.getElapsedTime();
+            
+            // Gentle floating rotation
+            masterGroup.rotation.y += Math.sin(time * 0.2) * 0.001;
+            masterGroup.position.y = 1.5 + Math.sin(time * 0.5) * 0.2;
+
+            // Move interactive light based on mouse with smoothing
+            cursorLight.position.x += (mouseX * 15 - cursorLight.position.x) * 0.05;
+            cursorLight.position.y += (mouseY * 15 + 5 - cursorLight.position.y) * 0.05;
+
+            // Animate Particles
+            const positions = dust.geometry.attributes.position.array;
+            const speeds = dust.geometry.attributes.speed.array;
+            const offsets = dust.geometry.attributes.offset.array;
+            
+            for(let i=0; i<dustCount; i++) {
+                positions[i*3+1] += speeds[i]; 
+                positions[i*3] += Math.sin(time * 0.5 + offsets[i]) * 0.005; 
+                if(positions[i*3+1] > 15) positions[i*3+1] = -15; 
+            }
+            dust.geometry.attributes.position.needsUpdate = true;
+
+            // Use composer instead of renderer for bloom
+            composer.render();
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>

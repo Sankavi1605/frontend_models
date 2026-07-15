@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Metallic Silver Earth 3D</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #000000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            cursor: grab;
+        }
+        
+        #canvas-container:active {
+            cursor: grabbing;
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #ffffff;
+            font-size: 1.2rem;
+            letter-spacing: 1px;
+            pointer-events: none;
+            transition: opacity 0.8s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+            z-index: 10;
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(255,255,255,0.1);
+            border-top: 3px solid #fff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+    <!-- Import maps polyfill for ES modules across browsers -->
+    <script async src="https://unpkg.com/es-module-shims@1.8.0/dist/es-module-shims.js"></script>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+                "topojson-client": "https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/+esm"
+            }
+        }
+    </script>
+</head>
+<body>
+    <div id="loading">
+        <div class="spinner"></div>
+        <div id="loading-text">Forging Metallic Globe...</div>
+    </div>
+    
+    <div id="canvas-container"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import * as topojson from 'topojson-client';
+
+        // --- 1. Scene & Camera Setup ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x000000);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 0, 16); 
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); 
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.1;
+        container.appendChild(renderer.domElement);
+
+        // --- 2. Lighting Setup (For metallic pop) ---
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.2);
+        scene.add(ambientLight);
+
+        const keyLight = new THREE.DirectionalLight(0xffffff, 3.5);
+        keyLight.position.set(10, 15, 10);
+        scene.add(keyLight);
+
+        const sideLight = new THREE.DirectionalLight(0xaaccff, 2.0);
+        sideLight.position.set(-15, 0, 5);
+        scene.add(sideLight);
+
+        const rimLight = new THREE.DirectionalLight(0xffffff, 2.0);
+        rimLight.position.set(0, -10, -15);
+        scene.add(rimLight);
+
+        // --- 3. Custom Studio Environment (Smooth reflections) ---
+        function createStudioEnvironmentMap() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024;
+            canvas.height = 512;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#050505';
+            ctx.fillRect(0, 0, 1024, 512);
+
+            const topGrad = ctx.createRadialGradient(512, -100, 50, 512, 0, 600);
+            topGrad.addColorStop(0, '#ffffff');
+            topGrad.addColorStop(1, 'transparent');
+            ctx.fillStyle = topGrad;
+            ctx.fillRect(0, 0, 1024, 512);
+
+            const horizonGrad = ctx.createLinearGradient(0, 200, 0, 312);
+            horizonGrad.addColorStop(0, 'transparent');
+            horizonGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.3)');
+            horizonGrad.addColorStop(1, 'transparent');
+            ctx.fillStyle = horizonGrad;
+            ctx.fillRect(0, 0, 1024, 512);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            texture.mapping = THREE.EquirectangularReflectionMapping;
+            return texture;
+        }
+
+        scene.environment = createStudioEnvironmentMap();
+
+        // --- 4. Globe Creation ---
+        const globeGroup = new THREE.Group();
+        scene.add(globeGroup);
+
+        // High resolution base sphere
+        const geometry = new THREE.SphereGeometry(5, 128, 128); 
+
+        // Highly polished metallic silver material for the base
+        const material = new THREE.MeshPhysicalMaterial({
+            color: 0x888888, 
+            metalness: 1.0,
+            roughness: 0.15,        
+            clearcoat: 1.0,         
+            clearcoatRoughness: 0.1,
+            envMapIntensity: 2.0
+        });
+
+        const globe = new THREE.Mesh(geometry, material);
+        globeGroup.add(globe);
+
+        // --- 5. Realistic TopoJSON Map Lines ---
+        
+        function latLonToVector3(lat, lon, radius) {
+            const phi = THREE.MathUtils.degToRad(90 - lat);
+            const theta = THREE.MathUtils.degToRad(lon + 180);
+
+            const x = -radius * Math.sin(phi) * Math.cos(theta);
+            const y = radius * Math.cos(phi);
+            const z = radius * Math.sin(phi) * Math.sin(theta);
+
+            return new THREE.Vector3(x, y, z);
+        }
+
+        async function createRealisticMapLines() {
+            // 50m provides excellent realistic detail without breaking the browser
+            const DETAIL = "50m"; 
+            const url = `https://cdn.jsdelivr.net/npm/world-atlas@2/countries-${DETAIL}.json`;
+
+            try {
+                const response = await fetch(url);
+                const topology = await response.json();
+
+                // Generate real coastlines
+                const coastlineMesh = topojson.mesh(topology, topology.objects.land);
+                
+                // Generate real internal country borders
+                const borderMesh = topojson.mesh(topology, topology.objects.countries, (a, b) => a !== b);
+
+                const mapGroup = new THREE.Group();
+                globeGroup.add(mapGroup);
+
+                // Draw Coastlines (thicker, brighter chrome to stand out)
+                drawTopoJsonMultiLineString(coastlineMesh, {
+                    group: mapGroup,
+                    radius: 5.01,
+                    tubeRadius: 0.02,
+                    chromeColor: 0xffffff,
+                    grooveColor: 0x111111,
+                    grooveOpacity: 0.5,
+                    minPoints: 2
+                });
+
+                // Draw Borders (thinner, slightly darker so they don't overpower the continents)
+                drawTopoJsonMultiLineString(borderMesh, {
+                    group: mapGroup,
+                    radius: 5.01,
+                    tubeRadius: 0.008,
+                    chromeColor: 0xcccccc,
+                    grooveColor: 0x111111,
+                    grooveOpacity: 0.3,
+                    minPoints: 2
+                });
+
+                // Remove loading screen now that the heavy geometry processing is done
+                const loadingEl = document.getElementById('loading');
+                if(loadingEl) {
+                    loadingEl.style.opacity = '0';
+                    setTimeout(() => loadingEl.remove(), 800);
+                }
+
+            } catch (error) {
+                console.error("Failed to load realistic map data:", error);
+                document.getElementById('loading-text').innerText = 'Failed to load map data';
+            }
+        }
+
+        function drawTopoJsonMultiLineString(geo, options) {
+            if (!geo || geo.type !== "MultiLineString") return;
+
+            geo.coordinates.forEach(line => {
+                const splitLines = splitAntimeridian(line);
+
+                splitLines.forEach(segment => {
+                    if (segment.length < options.minPoints) return;
+                    createRaisedGeoTube(segment, options);
+                });
+            });
+        }
+
+        function splitAntimeridian(line) {
+            // Prevents long geometry artifacts from wrapping around the dateline
+            const result = [];
+            let current = [];
+
+            for (let i = 0; i < line.length; i++) {
+                const point = line[i];
+                const lon = point[0];
+                const lat = point[1];
+
+                if (i > 0) {
+                    const prevLon = line[i - 1][0];
+                    if (Math.abs(lon - prevLon) > 180) {
+                        if (current.length > 1) result.push(current);
+                        current = [];
+                    }
+                }
+                current.push([lon, lat]);
+            }
+
+            if (current.length > 1) result.push(current);
+            return result;
+        }
+
+        function createRaisedGeoTube(lonLatLine, options) {
+            const { group, radius, tubeRadius, chromeColor, grooveColor, grooveOpacity } = options;
+
+            const points = lonLatLine.map(([lon, lat]) => latLonToVector3(lat, lon, radius));
+            if (points.length < 2) return;
+
+            const curve = new THREE.CatmullRomCurve3(points);
+            curve.curveType = "centripetal";
+            curve.tension = 0.15;
+
+            const isClosed = points[0].distanceTo(points[points.length - 1]) < 0.05;
+
+            // Geometry Optimization: Keep radial segments low (6) to handle the massive dataset
+            const tubularSegments = Math.max(8, points.length);
+            const radialSegments = 6; 
+
+            // Raised chrome geography line
+            const chromeGeometry = new THREE.TubeGeometry(curve, tubularSegments, tubeRadius, radialSegments, isClosed);
+            const chromeMaterial = new THREE.MeshPhysicalMaterial({
+                color: chromeColor,
+                metalness: 1.0,
+                roughness: 0.1,
+                clearcoat: 1.0,
+                clearcoatRoughness: 0.05,
+                envMapIntensity: 2.5
+            });
+            const chromeLine = new THREE.Mesh(chromeGeometry, chromeMaterial);
+            group.add(chromeLine);
+
+            // Dark recessed groove under each raised chrome line
+            const grooveGeometry = new THREE.TubeGeometry(curve, tubularSegments, tubeRadius * 1.8, radialSegments, isClosed);
+            const grooveMaterial = new THREE.MeshBasicMaterial({
+                color: grooveColor,
+                transparent: true,
+                opacity: grooveOpacity,
+                depthWrite: false
+            });
+            const groove = new THREE.Mesh(grooveGeometry, grooveMaterial);
+            groove.scale.setScalar(0.998); // Embed slightly into the sphere
+            group.add(groove);
+        }
+
+        createRealisticMapLines();
+
+        // Rotate globe to feature Americas prominently
+        globeGroup.rotation.y = THREE.MathUtils.degToRad(-60);
+        globeGroup.rotation.x = THREE.MathUtils.degToRad(10);
+
+        // --- 6. Interactive Controls ---
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.enablePan = false;
+        controls.minDistance = 6;
+        controls.maxDistance = 25;
+
+        // --- 7. Animation Loop ---
+        function animate() {
+            requestAnimationFrame(animate);
+            globeGroup.rotation.y += 0.002; // Slow, majestic rotation
+            controls.update(); 
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // --- 8. Window Resize Handling ---
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+    </script>
+</body>
+</html>
